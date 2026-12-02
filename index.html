@@ -317,6 +317,7 @@ const viewport = $("viewport"), video = $("cam"), snap = $("snap");
 const card = $("card"), historyEl = $("history"), historyList = $("historyList");
 let lens = LENSES[0], stream = null, busy = false;
 const scans = JSON.parse(localStorage.getItem("pnl-history") || "[]");
+const getKey = () => document.querySelector("polli-connect")?.apiKey || null;
 const svg = (path, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
 
 // Lens chips
@@ -367,6 +368,7 @@ $("file").onchange = async (e) => {
 // rejects when the user cancels.
 function signInGate() {
   return new Promise((resolve, reject) => {
+    let cancelled = false;
     const overlay = document.createElement("div");
     overlay.className = "overlay";
     overlay.innerHTML = `
@@ -382,6 +384,7 @@ function signInGate() {
     document.body.appendChild(overlay);
     let cleanup = null;
     const close = (result) => {
+      cancelled = true;
       cleanup?.();
       overlay.remove();
       result ? resolve(result) : reject(new Error("cancelled"));
@@ -426,7 +429,9 @@ function signInGate() {
       box.querySelector("#gateCancel2").onclick = () => done(null);
       const poll = async () => {
         while (true) {
+          if (cancelled) return;
           await new Promise(r => setTimeout(r, interval));
+          if (cancelled) return;
           const t = await fetch("https://enter.pollinations.ai/api/device/token", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ device_code: d.device_code }),
