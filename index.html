@@ -390,8 +390,10 @@ function signInGate() {
       result ? resolve(result) : reject(new Error("cancelled"));
     };
     const done = (r) => close(r);
-    overlay.querySelector("#gateCancel").onclick = () => done(null);
-    overlay.addEventListener("click", (e) => { if (e.target === overlay) done(null); });
+    // Delegated: innerHTML swaps between gate states must not orphan Cancel.
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay || e.target.id.startsWith("gateCancel")) done(null);
+    });
     const onEsc = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
     document.addEventListener("keydown", onEsc);
     overlay.querySelector("#gateConnect").focus();
@@ -420,13 +422,11 @@ function signInGate() {
       } catch (err) {
         box.innerHTML = `<h2>Couldn't start sign-in</h2><p class="error">${esc(String(err.message || err))}</p>
           <div class="actions"><button class="ghost" id="gateCancel3" style="width:100%">Close</button></div>`;
-        box.querySelector("#gateCancel3").onclick = () => done(null);
         return;
       }
       box.querySelector("#gateCode").textContent = code;
       box.querySelector("#gateOpen").href = verify;
       cleanup = () => document.removeEventListener("keydown", onEsc);
-      box.querySelector("#gateCancel2").onclick = () => done(null);
       const poll = async () => {
         while (true) {
           if (cancelled) return;
