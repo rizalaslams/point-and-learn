@@ -150,6 +150,38 @@
   button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
   button.ghost { background: var(--surface); color: var(--fg); border-color: var(--border-strong); font-weight: 500; }
 
+  .overlay {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(8, 11, 14, 0.62);
+    backdrop-filter: blur(2px);
+    display: grid; place-items: center;
+    padding: 16px;
+  }
+  .modal {
+    width: 100%; max-width: 340px;
+    background: var(--surface); border: 1px solid var(--border-strong);
+    border-radius: 14px; padding: 20px;
+    animation: rise 0.2s ease-out;
+  }
+  .modal h2 { font-size: 1.1rem; font-weight: 650; margin-bottom: 6px; }
+  .modal p { color: var(--muted); font-size: 0.88rem; margin-bottom: 14px; }
+  .modal .actions { margin-top: 4px; }
+  .modal .code {
+    font-size: 1.3rem; font-weight: 700; letter-spacing: 0.14em;
+    text-align: center; padding: 12px; margin: 4px 0 10px;
+    background: var(--surface-2); border-radius: 10px;
+    font-variant-numeric: tabular-nums; user-select: all;
+  }
+  .modal .wait { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 0.85rem; margin-bottom: 12px; }
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .modal a.buttonlike {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 46px; border-radius: 10px; text-decoration: none;
+    background: var(--accent); color: var(--accent-ink);
+    font-weight: 600; font-size: 0.95rem; margin-bottom: 10px;
+  }
+
   .card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -320,9 +352,99 @@ else $("idleMsg").textContent = "This browser has no camera access. Upload a pho
 $("upload").onclick = () => $("file").click();
 $("file").onchange = async (e) => {
   const f = e.target.files[0];
-  if (f) learn(await fileToDataUrl(f), f.name);
+  if (!f) return;
   e.target.value = "";
+  const shot = await fileToDataUrl(f);
+  if (!getKey()) {
+    try { await signInGate(); } catch { return; }
+  }
+  learn(shot, "upload");
 };
+
+// Sign-in gate: a modal with the device flow (RFC 8628). Clicking the paid
+// action without a key opens this instead of surfacing an error; the scan
+// resumes automatically once the key arrives. Resolves with the key, or
+// rejects when the user cancels.
+function signInGate() {
+  return new Promise((resolve, reject) => {
+    const overlay = document.createElement("div");
+    overlay.className = "overlay";
+    overlay.innerHTML = `
+      <div class="modal" role="dialog" aria-modal="true" aria-label="Sign in to scan">
+        <h2>Sign in to scan</h2>
+        <p>Scans use your own Pollinations balance, so nobody shares a key.
+        Free balances work — the default model costs a fraction of a Pollen.</p>
+        <div class="actions">
+          <button class="primary" id="gateConnect">Connect Pollinations</button>
+          <button class="ghost" id="gateCancel">Not now</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    let cleanup = null;
+    const close = (result) => {
+      cleanup?.();
+      overlay.remove();
+      result ? resolve(result) : reject(new Error("cancelled"));
+    };
+    const done = (r) => close(r);
+    overlay.querySelector("#gateCancel").onclick = () => done(null);
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) done(null); });
+    const onEsc = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
+    document.addEventListener("keydown", onEsc);
+    overlay.querySelector("#gateConnect").focus();
+    overlay.querySelector("#gateConnect").onclick = async () => {
+      const box = overlay.querySelector(".modal");
+      box.innerHTML = `<h2>Approve on your phone or desktop</h2>
+        <div class="code" id="gateCode">…</div>
+        <p>Open the link, approve the code, and this scan continues by itself.</p>
+        <a class="buttonlike" id="gateOpen" target="_blank" rel="noopener">${svg(ICONS.camera)} Open enter.pollinations.ai</a>
+        <div class="wait"><span class="spinner"></span> Waiting for approval…</div>
+        <div class="actions"><button class="ghost" id="gateCancel2" style="width:100%">Cancel</button></div>`;
+      box.querySelector("#gateOpen").focus();
+      let code = "…", verify = "https://enter.pollinations.ai/device", interval = 5000;
+      try {
+        let start = await fetch("https://enter.pollinations.ai/api/device/code", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ client_id: "point-and-learn" }),
+        });
+        if (!start.ok) start = await fetch("https://enter.pollinations.ai/api/device/code", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+        });
+        if (!start.ok) throw new Error(`device code ${start.status}`);
+        const d = await start.json();
+        code = d.user_code; verify = d.verification_uri_complete || d.verification_uri;
+        interval = (d.interval || 5) * 1000;
+      } catch (err) {
+        box.innerHTML = `<h2>Couldn't start sign-in</h2><p class="error">${esc(String(err.message || err))}</p>
+          <div class="actions"><button class="ghost" id="gateCancel3" style="width:100%">Close</button></div>`;
+        box.querySelector("#gateCancel3").onclick = () => done(null);
+        return;
+      }
+      box.querySelector("#gateCode").textContent = code;
+      box.querySelector("#gateOpen").href = verify;
+      cleanup = () => document.removeEventListener("keydown", onEsc);
+      box.querySelector("#gateCancel2").onclick = () => done(null);
+      const poll = async () => {
+        while (true) {
+          await new Promise(r => setTimeout(r, interval));
+          const t = await fetch("https://enter.pollinations.ai/api/device/token", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ device_code: d.device_code }),
+          }).catch(() => null);
+          if (!t || !t.ok) continue;
+          const j = await t.json().catch(() => null);
+          if (j?.access_token || j?.key || j?.api_key) {
+            const token = j.access_token || j.key || j.api_key;
+            document.querySelector("polli-connect").apiKey = token;
+            done(token);
+            return;
+          }
+        }
+      };
+      poll();
+    };
+  });
+}
 function fileToDataUrl(file) {
   return new Promise((res, rej) => {
     const r = new FileReader();
@@ -345,7 +467,11 @@ function capture() {
   return c.toDataURL("image/jpeg", 0.85);
 }
 
-snap.onclick = () => { if (!busy && stream) learn(capture(), "camera"); };
+snap.onclick = () => { if (!busy && stream) {
+  const shot = capture();
+  if (!getKey()) return signInGate().then(() => learn(shot, "camera")).catch(() => {});
+  learn(shot, "camera");
+} };
 
 function showReview(dataUrl) {
   $("idleMsg")?.remove();
