@@ -132,21 +132,22 @@
   .flash.on { animation: flash 0.28s ease-out; }
   @keyframes flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
 
-  .actions { display: flex; gap: 8px; }
+  .actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
   button.primary, button.ghost {
     border-radius: 10px;
-    padding: 0 18px;
-    min-height: 46px;
+    padding: 0 16px;
+    min-height: 48px;
     font-size: 0.95rem;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     border: 1px solid transparent;
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
     transition: transform 0.1s, opacity 0.15s;
   }
   button:active { transform: scale(0.98); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button.primary { flex: 1; background: var(--accent); color: var(--accent-ink); }
+  button.primary { background: var(--accent); color: var(--accent-ink); }
   button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
   button.ghost { background: var(--surface); color: var(--fg); border-color: var(--border-strong); font-weight: 500; }
 
@@ -224,7 +225,7 @@
     margin-bottom: 6px;
   }
   .chip svg.i { color: var(--muted); }
-  .chip time { margin-left: auto; color: var(--muted); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+  .chip time { margin-left: auto; color: var(--muted); font-size: 0.72rem; font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 8px; }
 
   footer { margin-top: 16px; display: flex; gap: 12px; align-items: center; font-size: 0.74rem; color: var(--muted); }
   footer a { color: var(--muted); }
@@ -237,7 +238,7 @@
 <header>
   <div class="brand">
     <span class="mark"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
-    <h1>Point &amp; Learn<small>camera study cards</small></h1>
+    <h1>Point &amp; Learn<small>Study cards</small></h1>
   </div>
   <polli-connect></polli-connect>
 </header>
