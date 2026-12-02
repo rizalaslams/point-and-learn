@@ -348,6 +348,7 @@ function capture() {
 snap.onclick = () => { if (!busy && stream) learn(capture(), "camera"); };
 
 function showReview(dataUrl) {
+  $("idleMsg")?.remove();
   viewport.querySelector("img.review")?.remove();
   const img = document.createElement("img");
   img.className = "review";
