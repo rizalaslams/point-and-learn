@@ -110,7 +110,10 @@
     background: var(--surface-2);
     border: 1px solid var(--border);
   }
-  video, .viewport img.review { width: 100%; height: 100%; object-fit: cover; display: block; }
+  video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* Absolute fill: in flow it would land below the 100%-height video (or in an
+     idle grid row) and never show; the review photo must paint over the video. */
+  .viewport img.review { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .reticle {
     position: absolute; inset: 0; pointer-events: none;
   }
@@ -481,6 +484,7 @@ snap.onclick = () => { if (!busy && stream) {
 
 function showReview(dataUrl) {
   $("idleMsg")?.remove();
+  viewport.classList.remove("idle");
   viewport.querySelector("img.review")?.remove();
   const img = document.createElement("img");
   img.className = "review";
